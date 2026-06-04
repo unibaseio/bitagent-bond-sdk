@@ -204,6 +204,15 @@ export const WRAPPED_NATIVE_TOKENS: Record<SdkSupportedChainIds, WrappedToken> =
     oneInchSymbol: 'USDC',
     decimals: 18,
   },
+  // X Layer testnet (1952) — canonical wrapped OKB at 0x4200…0006, same address
+  // family as Base / Optimism predeploys.
+  1952: {
+    image: 'https://bitagent.io/assets/tokens/okb.png',
+    tokenAddress: '0x4200000000000000000000000000000000000006',
+    nativeSymbol: 'OKB',
+    oneInchSymbol: 'USDT',
+    decimals: 18,
+  },
 };
 
 // the tokens were scraped from coingecko using a custom scraper, bitagent-scripts/whitelist
@@ -228,6 +237,8 @@ export const TOKENS: Record<SdkSupportedChainIds, Record<`0x${string}`, BaseToke
   [cyberTestnet.id]: CYBER_TESTNET_TOKENS,
   [kaia.id]: KAIA_TOKENS,
   [ham.id]: HAM_TOKENS,
+  // X Layer testnet — no curated whitelist yet; empty so consumers don't crash.
+  1952: {} as Record<`0x${string}`, BaseToken>,
 };
 
 export type TokenChain = keyof typeof TOKENS;
