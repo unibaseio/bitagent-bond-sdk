@@ -2578,6 +2578,22 @@ const v310_SDK_CONTRACT_ADDRESSES = {
   },
 } as const;
 
+// B20 line — Base-native B20 token standard (BitAgentB20Bond). Same external
+// ABI as 3.1.0 (createToken/mint/burn/getReserveForToken/... are identical), so
+// it reuses the 3.1.0 BOND ABI. Only the BOND *address* differs per chain: on
+// Base it is the standalone B20 bond; all other chains inherit their 3.1.0
+// addresses. NOTE: B20 token addresses are B20Factory-deterministic (0xb2…
+// prefix), NOT CREATE2 clones — on B20 chains construct TokenHelper by the
+// actual token address (from the createToken receipt), not by symbol.
+const vb20_SDK_CONTRACT_ADDRESSES = {
+  ...v310_SDK_CONTRACT_ADDRESSES,
+  BOND: {
+    ...v310_SDK_CONTRACT_ADDRESSES.BOND,
+    [baseSepolia.id]: '0xA4C2010A82026F8617FE507E5fA69E770235a428',
+    // [base.id]: set once the B20 mainnet bond is deployed.
+  },
+} as const;
+
 const VERSION_TO_SDK_CONTRACT_ADDRESSES = {
   '0.1.0': SDK_CONTRACT_ADDRESSES,
   '1.2.4': v124_SDK_CONTRACT_ADDRESSES,
@@ -2593,6 +2609,7 @@ const VERSION_TO_SDK_CONTRACT_ADDRESSES = {
   '3.0.1': v301_SDK_CONTRACT_ADDRESSES,
   '3.0.2': v302_SDK_CONTRACT_ADDRESSES,
   '3.1.0': v310_SDK_CONTRACT_ADDRESSES,
+  'b20-1.0.0': vb20_SDK_CONTRACT_ADDRESSES,
 } as const;
 
 export type Version =
@@ -2609,7 +2626,8 @@ export type Version =
   | '3.0.0'
   | '3.0.1'
   | '3.0.2'
-  | '3.1.0';
+  | '3.1.0'
+  | 'b20-1.0.0';
 
 export function getBitAgentContractAddress(
   contractName: ContractNames,
