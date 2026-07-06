@@ -71,11 +71,24 @@ export const B20_FACTORY_ADDRESS = '0xB20f000000000000000000000000000000000000' 
 // B20Variant.ASSET == 0 (the variant BitAgentB20Bond launches).
 export const B20_ASSET_VARIANT = 0 as const;
 
-// Versions whose BOND is a B20 bond (token addresses resolved on-chain).
-const B20_VERSIONS: ReadonlySet<Version> = new Set<Version>(['b20-1.0.0']);
+// B20 bonds, keyed by resolved address. When a (chainId, version) resolves the
+// BOND to one of these, its tokens are B20Factory-deterministic (0xb2… prefix)
+// and must be resolved on-chain rather than via computeCreate2Address. Keyed by
+// address (not version) so only the actual B20 bond triggers this — e.g. 3.1.0
+// on Base Sepolia is a B20 bond, but 3.1.0 on BSC is not.
+const B20_BONDS: ReadonlySet<string> = new Set<string>(
+  [
+    '0xA4C2010A82026F8617FE507E5fA69E770235a428', // Base Sepolia
+  ].map((a) => a.toLowerCase()),
+);
 
-export function isB20Version(version: Version): boolean {
-  return B20_VERSIONS.has(version);
+export function isB20Bond(chainId: number, version: Version): boolean {
+  try {
+    const bond = getBitAgentContractAddress('BOND', chainId as SdkSupportedChainIds, version);
+    return B20_BONDS.has(bond.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 export const B20_FACTORY_ABI = [

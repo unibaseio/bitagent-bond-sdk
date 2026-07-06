@@ -32,7 +32,7 @@ import {
   B20_FACTORY_ADDRESS,
   computeB20Salt,
   computeCreate2Address,
-  isB20Version,
+  isB20Bond,
 } from '../utils/addresses';
 import { generateCreateArgs } from '../utils/bond';
 import { Airdrop } from './AirdropHelper';
@@ -66,7 +66,7 @@ export class Token<T extends TokenType> {
       this.tokenAddress = symbolOrAddress;
     } else {
       this.symbol = symbolOrAddress;
-      if (isB20Version(version)) {
+      if (isB20Bond(chainId, version)) {
         // B20 token addresses are precompile-deterministic (not CREATE2 clones),
         // so they cannot be derived off-chain — resolved lazily on first async use.
         this.tokenAddress = '0x0000000000000000000000000000000000000000';
