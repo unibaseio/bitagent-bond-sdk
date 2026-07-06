@@ -7169,7 +7169,8 @@ const v310_SDK_CONTRACT_ADDRESSES = {
     [bsc.id]: "0x0810F8d5dAbEfF3200e4d9EaA96100ea2A58aF6A",
     [bscTestnet.id]: "0x62350b785796D6c11274903A76c662145BB1D74D",
     [base.id]: "0x0000000000000000000000000000000000000000",
-    [baseSepolia.id]: "0xC006FD116f137d8396d845D029F2C5D1C4368bB8",
+    [baseSepolia.id]: "0xA4C2010A82026F8617FE507E5fA69E770235a428",
+    // B20 bond (Base-native B20 token standard)
     [sepolia.id]: "0x0000000000000000000000000000000000000000",
     [blast.id]: "0x0000000000000000000000000000000000000000",
     [blastSepolia.id]: "0x0000000000000000000000000000000000000000",
@@ -9980,6 +9981,41 @@ function createRandomAddress() {
   const randBytes = randomBytes(20);
   return bytesToHex(randBytes);
 }
+const B20_FACTORY_ADDRESS = "0xB20f000000000000000000000000000000000000";
+const B20_ASSET_VARIANT = 0;
+const B20_BONDS = new Set(
+  [
+    "0xA4C2010A82026F8617FE507E5fA69E770235a428"
+    // Base Sepolia
+  ].map((a) => a.toLowerCase())
+);
+function isB20Bond(chainId, version) {
+  try {
+    const bond = getBitAgentContractAddress("BOND", chainId, version);
+    return B20_BONDS.has(bond.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+const B20_FACTORY_ABI = [
+  {
+    type: "function",
+    name: "getB20Address",
+    stateMutability: "view",
+    inputs: [
+      { name: "variant", type: "uint8" },
+      { name: "sender", type: "address" },
+      { name: "salt", type: "bytes32" }
+    ],
+    outputs: [{ name: "", type: "address" }]
+  }
+];
+function computeB20Salt(chainId, tokenSymbol, creator) {
+  const hexedSymbol = stringToHex(tokenSymbol);
+  const hexedChainId = numberToHex(BigInt(chainId), { size: 32 });
+  const packed = `0x${[creator, hexedSymbol, hexedChainId].map((x) => x?.replace("0x", "")).join("").toLowerCase()}`;
+  return keccak256(packed);
+}
 
 const { uniqBy } = lodash;
 var CurveEnum = /* @__PURE__ */ ((CurveEnum2) => {
@@ -10578,6 +10614,10 @@ function isFalse(value) {
 
 class Token {
   tokenAddress;
+  creator;
+  // True when constructed by symbol on a B20 version: the token address is a B20
+  // precompile address resolved lazily on-chain (see ensureAddressResolved).
+  b20Pending = false;
   clientHelper;
   airdropHelper;
   oneinch;
@@ -10589,11 +10629,17 @@ class Token {
   chainId;
   constructor(params) {
     const { symbolOrAddress, chainId, tokenType, version, creator } = params;
+    this.creator = creator;
     if (isAddress(symbolOrAddress)) {
       this.tokenAddress = symbolOrAddress;
     } else {
-      this.tokenAddress = computeCreate2Address(chainId, tokenType, symbolOrAddress, creator, version);
       this.symbol = symbolOrAddress;
+      if (isB20Bond(chainId, version)) {
+        this.tokenAddress = "0x0000000000000000000000000000000000000000";
+        this.b20Pending = true;
+      } else {
+        this.tokenAddress = computeCreate2Address(chainId, tokenType, symbolOrAddress, creator, version);
+      }
     }
     this.chain = getChain(chainId);
     this.chainId = chainId;
@@ -10613,6 +10659,7 @@ class Token {
     return tradeType === "buy" ? await this.getReserveTokenAddress() : this.getTokenAddress();
   }
   async bondContractApproved(params) {
+    await this.ensureAddressResolved();
     const { tradeType, walletAddress, isZap } = params;
     const tokenToApprove = await this.tokenToApprove(tradeType);
     if (this.tokenType === "ERC1155" && tradeType === "sell") {
@@ -10716,7 +10763,8 @@ class Token {
     const reserveIsWrapped = WRAPPED_NATIVE_TOKENS[this.chainId].tokenAddress === reserveToken;
     return reserveIsWrapped;
   }
-  exists() {
+  async exists() {
+    await this.ensureAddressResolved();
     return bondContract.network(this.chainId, this.version).read({
       functionName: "exists",
       args: [this.tokenAddress]
@@ -10743,7 +10791,31 @@ class Token {
   getTokenAddress() {
     return this.tokenAddress;
   }
+  // Resolves the on-chain B20 token address for helpers constructed by symbol on
+  // a B20 version. No-op (no RPC) for address-constructed helpers and non-B20
+  // versions, so existing chains are completely unaffected.
+  async ensureAddressResolved() {
+    if (!this.b20Pending) return;
+    if (!this.symbol) throw new SymbolNotDefinedError();
+    const salt = computeB20Salt(this.chainId, this.symbol, this.creator);
+    const bondAddress = getBitAgentContractAddress("BOND", this.chainId, this.version);
+    const resolved = await this.clientHelper._getPublicClient(this.chainId).readContract({
+      address: B20_FACTORY_ADDRESS,
+      abi: B20_FACTORY_ABI,
+      functionName: "getB20Address",
+      args: [B20_ASSET_VARIANT, bondAddress, salt]
+    });
+    this.tokenAddress = resolved;
+    this.b20Pending = false;
+  }
+  // Public accessor that guarantees the (B20) token address is resolved on-chain.
+  // On non-B20 chains this returns the address synchronously-derived at construction.
+  async resolveTokenAddress() {
+    await this.ensureAddressResolved();
+    return this.tokenAddress;
+  }
   async getUsdRate(amount = 1) {
+    await this.ensureAddressResolved();
     const rateData = await this.oneinch.getUsdRate({
       tokenAddress: this.tokenAddress,
       tokenDecimals: this.tokenType === "ERC20" ? 18 : 0
@@ -10752,13 +10824,15 @@ class Token {
     const { rate, stableCoin } = rateData;
     return { usdRate: rate * amount, stableCoin };
   }
-  getDetail() {
+  async getDetail() {
+    await this.ensureAddressResolved();
     return bondContract.network(this.chainId, this.version).read({
       functionName: "getDetail",
       args: [this.tokenAddress]
     });
   }
   async getTokenBond() {
+    await this.ensureAddressResolved();
     const [creator, mintRoyalty, burnRoyalty, createdAt, reserveToken, reserveBalance] = await bondContract.network(this.chainId, this.version).read({
       functionName: "tokenBond",
       args: [this.tokenAddress]
@@ -10772,31 +10846,36 @@ class Token {
       reserveBalance
     };
   }
-  getSteps() {
+  async getSteps() {
+    await this.ensureAddressResolved();
     return bondContract.network(this.chainId, this.version).read({
       functionName: "getSteps",
       args: [this.tokenAddress]
     });
   }
-  getMaxSupply() {
+  async getMaxSupply() {
+    await this.ensureAddressResolved();
     return bondContract.network(this.chainId, this.version).read({
       functionName: "maxSupply",
       args: [this.tokenAddress]
     });
   }
-  getPriceForNextMint() {
+  async getPriceForNextMint() {
+    await this.ensureAddressResolved();
     return bondContract.network(this.chainId, this.version).read({
       functionName: "priceForNextMint",
       args: [this.tokenAddress]
     });
   }
-  getSellEstimation(amount) {
+  async getSellEstimation(amount) {
+    await this.ensureAddressResolved();
     return bondContract.network(this.chainId, this.version).read({
       functionName: "getRefundForTokens",
       args: [this.tokenAddress, amount]
     });
   }
-  getBuyEstimation(amount) {
+  async getBuyEstimation(amount) {
+    await this.ensureAddressResolved();
     return bondContract.network(this.chainId, this.version).read({
       functionName: "getReserveForToken",
       args: [this.tokenAddress, amount]
@@ -10916,6 +10995,7 @@ class Token {
   async transfer(params) {
     const { amount, recipient, onError } = params;
     try {
+      await this.ensureAddressResolved();
       if (this.tokenType === "ERC20") {
         return erc20Contract.network(this.chainId, this.version).write({
           ...params,
@@ -11113,7 +11193,8 @@ class ERC20 extends Token {
       tokenType: "ERC20"
     });
   }
-  getAllowance(params) {
+  async getAllowance(params) {
+    await this.ensureAddressResolved();
     const { owner, spender } = params;
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
@@ -11121,44 +11202,51 @@ class ERC20 extends Token {
       args: [owner, spender]
     });
   }
-  getBalanceOf(walletAddress) {
+  async getBalanceOf(walletAddress) {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: "balanceOf",
       args: [walletAddress]
     });
   }
-  getBondAddress() {
+  async getBondAddress() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: "bond"
     });
   }
-  getDecimals() {
+  async getDecimals() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: "decimals"
     });
   }
-  getName() {
+  async getName() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: "name"
     });
   }
-  getSymbol() {
+  async getSymbol() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: "symbol"
     });
   }
-  getTotalSupply() {
+  async getTotalSupply() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: "totalSupply"
     });
   }
   async approve(params) {
+    await this.ensureAddressResolved();
     const { spender, amount } = params;
     return erc20Contract.network(this.chainId, this.version).write({
       ...params,
@@ -11429,4 +11517,4 @@ const supportedChainsMap = {
 };
 const bitagent = new BitAgentSDK();
 
-export { BOND_ABI, BOND_ERROR_MESSAGES, CHAINS, CHAIN_MAP, CHAIN_NAME_ID_MAP, COINGECKO_NETWORK_IDS, CONTRACT_ERROR_MESSAGES, CurveEnum, DEFAULT_RANK_OPTIONS, ERC1155_ABI, ERC1155_ERROR_MESSAGES, ERC20_ABI, ERC20_ERROR_MESSAGES, LOCKER_ABI, LOCKER_ERROR_MESSAGES, MERKLE_ABI, MERKLE_ERROR_MESSAGES, ONEINCH_ABI, REFERRAL_ABI, REFERRAL_ERROR_MESSAGES, RPCS, TOKENS, WRAPPED_NATIVE_TOKENS, ZAP_ABI, ZAP_ERROR_MESSAGES, abis, airdropContract, applyDecimals, binaryReverseBurn, binaryReverseMint, bitagent, bondContract, calculateArea, calculateRoyalty, chainIdToString, chainIdToViemChain, chainRPCFallbacks, chainStringToId, commify, computeCreate2Address, countDecimals, countLeadingZeros, createRandomAddress, erc1155Contract, erc20Contract, errorMessages, formatGraphPoint, generateCreateArgs, generateSteps, generateTableData, getBitAgentContractAddress, getChain, getSubscriptCharacter, getSubscriptNumber, getValueAfterLeadingZeros, graphTypes, handleScientificNotation, lockupContract, oneInchContract, precisionRound, shortenNumber, supportedChains, supportedChainsMap, toFixed, toNumber, truncateString, uncommify, wei$1 as wei, whitelistedTokens, zapContract };
+export { B20_ASSET_VARIANT, B20_FACTORY_ABI, B20_FACTORY_ADDRESS, BOND_ABI, BOND_ERROR_MESSAGES, CHAINS, CHAIN_MAP, CHAIN_NAME_ID_MAP, COINGECKO_NETWORK_IDS, CONTRACT_ERROR_MESSAGES, CurveEnum, DEFAULT_RANK_OPTIONS, ERC1155_ABI, ERC1155_ERROR_MESSAGES, ERC20_ABI, ERC20_ERROR_MESSAGES, LOCKER_ABI, LOCKER_ERROR_MESSAGES, MERKLE_ABI, MERKLE_ERROR_MESSAGES, ONEINCH_ABI, REFERRAL_ABI, REFERRAL_ERROR_MESSAGES, RPCS, TOKENS, WRAPPED_NATIVE_TOKENS, ZAP_ABI, ZAP_ERROR_MESSAGES, abis, airdropContract, applyDecimals, binaryReverseBurn, binaryReverseMint, bitagent, bondContract, calculateArea, calculateRoyalty, chainIdToString, chainIdToViemChain, chainRPCFallbacks, chainStringToId, commify, computeB20Salt, computeCreate2Address, countDecimals, countLeadingZeros, createRandomAddress, erc1155Contract, erc20Contract, errorMessages, formatGraphPoint, generateCreateArgs, generateSteps, generateTableData, getBitAgentContractAddress, getChain, getSubscriptCharacter, getSubscriptNumber, getValueAfterLeadingZeros, graphTypes, handleScientificNotation, isB20Bond, lockupContract, oneInchContract, precisionRound, shortenNumber, supportedChains, supportedChainsMap, toFixed, toNumber, truncateString, uncommify, wei$1 as wei, whitelistedTokens, zapContract };

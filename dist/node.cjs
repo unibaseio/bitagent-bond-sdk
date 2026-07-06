@@ -21,6 +21,9 @@ if (typeof window === "undefined") {
   global.document = window2.document;
 }
 
+exports.B20_ASSET_VARIANT = index.B20_ASSET_VARIANT;
+exports.B20_FACTORY_ABI = index.B20_FACTORY_ABI;
+exports.B20_FACTORY_ADDRESS = index.B20_FACTORY_ADDRESS;
 exports.BOND_ABI = index.BOND_ABI;
 exports.BOND_ERROR_MESSAGES = index.BOND_ERROR_MESSAGES;
 exports.CHAINS = index.CHAINS;
@@ -60,6 +63,7 @@ exports.chainIdToViemChain = index.chainIdToViemChain;
 exports.chainRPCFallbacks = index.chainRPCFallbacks;
 exports.chainStringToId = index.chainStringToId;
 exports.commify = index.commify;
+exports.computeB20Salt = index.computeB20Salt;
 exports.computeCreate2Address = index.computeCreate2Address;
 exports.countDecimals = index.countDecimals;
 exports.countLeadingZeros = index.countLeadingZeros;
@@ -78,6 +82,7 @@ exports.getSubscriptNumber = index.getSubscriptNumber;
 exports.getValueAfterLeadingZeros = index.getValueAfterLeadingZeros;
 exports.graphTypes = index.graphTypes;
 exports.handleScientificNotation = index.handleScientificNotation;
+exports.isB20Bond = index.isB20Bond;
 exports.lockupContract = index.lockupContract;
 exports.oneInchContract = index.oneInchContract;
 exports.precisionRound = index.precisionRound;
