@@ -54,3 +54,51 @@ export function createRandomAddress() {
   const randBytes = randomBytes(20);
   return bytesToHex(randBytes);
 }
+
+// ---------------------------------------------------------------------------
+// B20 (Base-native token standard) address support.
+//
+// B20 tokens are precompiles created via the B20Factory, NOT ERC-1167 CREATE2
+// clones — their address cannot be derived off-chain like computeCreate2Address.
+// The factory exposes `getB20Address(variant, sender, salt)` as a view function,
+// which we read on-chain. `sender` is the account that calls createB20 (i.e. the
+// Bond), and `salt` must match BitAgentB20Bond.createToken:
+//   keccak256(abi.encodePacked(creator, symbol, block.chainid))   // no bond addr
+// ---------------------------------------------------------------------------
+
+export const B20_FACTORY_ADDRESS = '0xB20f000000000000000000000000000000000000' as const;
+
+// B20Variant.ASSET == 0 (the variant BitAgentB20Bond launches).
+export const B20_ASSET_VARIANT = 0 as const;
+
+// Versions whose BOND is a B20 bond (token addresses resolved on-chain).
+const B20_VERSIONS: ReadonlySet<Version> = new Set<Version>(['b20-1.0.0']);
+
+export function isB20Version(version: Version): boolean {
+  return B20_VERSIONS.has(version);
+}
+
+export const B20_FACTORY_ABI = [
+  {
+    type: 'function',
+    name: 'getB20Address',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'variant', type: 'uint8' },
+      { name: 'sender', type: 'address' },
+      { name: 'salt', type: 'bytes32' },
+    ],
+    outputs: [{ name: '', type: 'address' }],
+  },
+] as const;
+
+/// Salt matching BitAgentB20Bond.createToken: keccak256(abi.encodePacked(creator, symbol, chainId)).
+export function computeB20Salt(chainId: number, tokenSymbol: string, creator: Address): `0x${string}` {
+  const hexedSymbol = stringToHex(tokenSymbol);
+  const hexedChainId = numberToHex(BigInt(chainId), { size: 32 });
+  const packed: `0x${string}` = `0x${[creator, hexedSymbol, hexedChainId]
+    .map((x) => x?.replace('0x', ''))
+    .join('')
+    .toLowerCase()}`;
+  return keccak256(packed);
+}
