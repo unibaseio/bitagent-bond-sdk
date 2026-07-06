@@ -12,7 +12,8 @@ export class ERC20 extends Token<'ERC20'> {
     });
   }
 
-  public getAllowance(params: { owner: `0x${string}`; spender: `0x${string}` }) {
+  public async getAllowance(params: { owner: `0x${string}`; spender: `0x${string}` }) {
+    await this.ensureAddressResolved();
     const { owner, spender } = params;
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
@@ -21,7 +22,8 @@ export class ERC20 extends Token<'ERC20'> {
     });
   }
 
-  public getBalanceOf(walletAddress: `0x${string}`) {
+  public async getBalanceOf(walletAddress: `0x${string}`) {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: 'balanceOf',
@@ -29,35 +31,40 @@ export class ERC20 extends Token<'ERC20'> {
     });
   }
 
-  public getBondAddress() {
+  public async getBondAddress() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: 'bond',
     });
   }
 
-  public getDecimals() {
+  public async getDecimals() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: 'decimals',
     });
   }
 
-  public getName() {
+  public async getName() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: 'name',
     });
   }
 
-  public getSymbol() {
+  public async getSymbol() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: 'symbol',
     });
   }
 
-  public getTotalSupply() {
+  public async getTotalSupply() {
+    await this.ensureAddressResolved();
     return erc20Contract.network(this.chainId, this.version).read({
       tokenAddress: this.getTokenAddress(),
       functionName: 'totalSupply',
@@ -65,6 +72,7 @@ export class ERC20 extends Token<'ERC20'> {
   }
 
   public async approve(params: { spender: `0x${string}`; amount: bigint } & CommonWriteParams) {
+    await this.ensureAddressResolved();
     const { spender, amount } = params;
     return erc20Contract.network(this.chainId, this.version).write({
       ...params,

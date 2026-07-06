@@ -54,3 +54,64 @@ export function createRandomAddress() {
   const randBytes = randomBytes(20);
   return bytesToHex(randBytes);
 }
+
+// ---------------------------------------------------------------------------
+// B20 (Base-native token standard) address support.
+//
+// B20 tokens are precompiles created via the B20Factory, NOT ERC-1167 CREATE2
+// clones — their address cannot be derived off-chain like computeCreate2Address.
+// The factory exposes `getB20Address(variant, sender, salt)` as a view function,
+// which we read on-chain. `sender` is the account that calls createB20 (i.e. the
+// Bond), and `salt` must match BitAgentB20Bond.createToken:
+//   keccak256(abi.encodePacked(creator, symbol, block.chainid))   // no bond addr
+// ---------------------------------------------------------------------------
+
+export const B20_FACTORY_ADDRESS = '0xB20f000000000000000000000000000000000000' as const;
+
+// B20Variant.ASSET == 0 (the variant BitAgentB20Bond launches).
+export const B20_ASSET_VARIANT = 0 as const;
+
+// B20 bonds, keyed by resolved address. When a (chainId, version) resolves the
+// BOND to one of these, its tokens are B20Factory-deterministic (0xb2… prefix)
+// and must be resolved on-chain rather than via computeCreate2Address. Keyed by
+// address (not version) so only the actual B20 bond triggers this — e.g. 3.1.0
+// on Base Sepolia is a B20 bond, but 3.1.0 on BSC is not.
+const B20_BONDS: ReadonlySet<string> = new Set<string>(
+  [
+    '0xA4C2010A82026F8617FE507E5fA69E770235a428', // Base Sepolia
+  ].map((a) => a.toLowerCase()),
+);
+
+export function isB20Bond(chainId: number, version: Version): boolean {
+  try {
+    const bond = getBitAgentContractAddress('BOND', chainId as SdkSupportedChainIds, version);
+    return B20_BONDS.has(bond.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+export const B20_FACTORY_ABI = [
+  {
+    type: 'function',
+    name: 'getB20Address',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'variant', type: 'uint8' },
+      { name: 'sender', type: 'address' },
+      { name: 'salt', type: 'bytes32' },
+    ],
+    outputs: [{ name: '', type: 'address' }],
+  },
+] as const;
+
+/// Salt matching BitAgentB20Bond.createToken: keccak256(abi.encodePacked(creator, symbol, chainId)).
+export function computeB20Salt(chainId: number, tokenSymbol: string, creator: Address): `0x${string}` {
+  const hexedSymbol = stringToHex(tokenSymbol);
+  const hexedChainId = numberToHex(BigInt(chainId), { size: 32 });
+  const packed: `0x${string}` = `0x${[creator, hexedSymbol, hexedChainId]
+    .map((x) => x?.replace('0x', ''))
+    .join('')
+    .toLowerCase()}`;
+  return keccak256(packed);
+}
