@@ -7188,7 +7188,8 @@ const v310_SDK_CONTRACT_ADDRESSES = {
     [chains.polygon.id]: "0x0000000000000000000000000000000000000000",
     [chains.bsc.id]: "0x0810F8d5dAbEfF3200e4d9EaA96100ea2A58aF6A",
     [chains.bscTestnet.id]: "0x62350b785796D6c11274903A76c662145BB1D74D",
-    [chains.base.id]: "0x0000000000000000000000000000000000000000",
+    [chains.base.id]: "0xD0320dba7896f51586c797b17F330a93e7B29C68",
+    // B20 bond (Base-native B20 token standard)
     [chains.baseSepolia.id]: "0xA4C2010A82026F8617FE507E5fA69E770235a428",
     // B20 bond (Base-native B20 token standard)
     [chains.sepolia.id]: "0x0000000000000000000000000000000000000000",
@@ -10005,8 +10006,10 @@ const B20_FACTORY_ADDRESS = "0xB20f000000000000000000000000000000000000";
 const B20_ASSET_VARIANT = 0;
 const B20_BONDS = new Set(
   [
-    "0xA4C2010A82026F8617FE507E5fA69E770235a428"
+    "0xA4C2010A82026F8617FE507E5fA69E770235a428",
     // Base Sepolia
+    "0xD0320dba7896f51586c797b17F330a93e7B29C68"
+    // Base mainnet
   ].map((a) => a.toLowerCase())
 );
 function isB20Bond(chainId, version) {
