@@ -79,6 +79,7 @@ export const B20_ASSET_VARIANT = 0 as const;
 const B20_BONDS: ReadonlySet<string> = new Set<string>(
   [
     '0xA4C2010A82026F8617FE507E5fA69E770235a428', // Base Sepolia
+    '0xD0320dba7896f51586c797b17F330a93e7B29C68', // Base mainnet
   ].map((a) => a.toLowerCase()),
 );
 
