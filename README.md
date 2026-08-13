@@ -3,6 +3,8 @@
 The BitAgent SDK lets you interact with BitAgent's **Bond (bonding curve) contracts**: create tokens, buy, sell, and price trades.
 Every token's price is determined by a **step price curve** fixed at creation time — no market maker needed, trades settle on-chain.
 
+📖 Also available as a guide in the platform docs: **[BitAgent Docs — Bond SDK](https://unibaseio.gitbook.io/bitagent-docs/build/bond-sdk)**
+
 ---
 
 ## Table of Contents
@@ -100,7 +102,7 @@ On creation, the SDK will:
 | `name` / `symbol` | Token name and symbol. `symbol` participates in the CREATE2 address calculation and **must be unique per creator**. |
 | `agentHash` | A `bytes32` identifier of the Agent bound to this token (the hash of off-chain metadata). |
 | `reserveToken` | The reserve token `{ address, decimals }` — i.e. what currency buyers use to buy your token (e.g. WBNB / USDT). |
-| `buyRoyalty` / `sellRoyalty` | Buy/sell fee ratios, as **decimals** (`0.03` = 3%), default `0.03`. Stored on-chain as integers; the SDK multiplies by `100` automatically. |
+| `buyRoyalty` / `sellRoyalty` | Buy/sell fee, as a **percent** (`1` = 1%, the BitAgent platform default). The SDK multiplies by `100` into the contract's basis-point field, so `1` becomes `100` bp = 1%. The parameter default is `0.03` (= 0.03%), so pass this explicitly. |
 | `curveData` | Lets the SDK **auto-generate** the price curve (see below). Mutually exclusive with `stepData`. |
 | `stepData` | **Manually specify** each price segment. Mutually exclusive with `curveData`. |
 
@@ -322,7 +324,7 @@ const getAmountOut = async (input: TradeArgs) => {
     .withPublicClient(publicClient)
     .network(
       input.chainId as SupportedChainIds,
-      fixedVersion(input.version) as Version
+      input.version as Version
     )
     .token(input.token, input.creator);
   const tokenData = await Token.getDetail();
@@ -369,7 +371,7 @@ const getAmountIn = async (input: TradeArgs) => {
     .withPublicClient(publicClient)
     .network(
       input.chainId as SupportedChainIds,
-      fixedVersion(input.version) as Version
+      input.version as Version
     )
     .token(input.token, input.creator);
   const tokenData = await Token.getDetail();
@@ -382,7 +384,7 @@ const getAmountIn = async (input: TradeArgs) => {
           bondSteps: tokenData.steps,
           currentSupply: tokenData.info.currentSupply,
           multiFactor,
-          burnRoyalty: tokenData.mintRoyalty,
+          burnRoyalty: tokenData.burnRoyalty,
           slippage: 0,
         });
   return amount;
@@ -408,7 +410,7 @@ const Token = bitagent
     .withPublicClient(publicClient)
     .network(
         network as SdkSupportedChainIds,
-        fixedVersion(input.version) as Version
+        input.version as Version
     )
     .token(input.token);
 const tokenData = await Token.getDetail();
