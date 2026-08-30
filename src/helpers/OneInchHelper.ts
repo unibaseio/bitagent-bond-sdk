@@ -87,6 +87,7 @@ export const STABLE_COINS: Record<SdkSupportedChainIds, { address: `0x${string}`
     [kaia.id]: { address: '0x', symbol: '', decimals: 0n },
     [ham.id]: { address: '0x', symbol: '', decimals: 0n },
     1952: { address: '0x', symbol: '', decimals: 0n }, // X Layer testnet — no stable wired
+    46630: { address: '0x', symbol: '', decimals: 0n }, // Robinhood testnet — no stable wired
   };
 
 export class OneInch {

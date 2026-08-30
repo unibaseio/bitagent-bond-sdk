@@ -213,6 +213,15 @@ export const WRAPPED_NATIVE_TOKENS: Record<SdkSupportedChainIds, WrappedToken> =
     oneInchSymbol: 'USDT',
     decimals: 18,
   },
+  // Robinhood Chain testnet (46630) — Arbitrum Orbit, no OP predeploy; WETH9
+  // verified on-chain (deposit/withdraw selectors present).
+  46630: {
+    image: 'https://bitagent.io/assets/tokens/eth.png',
+    tokenAddress: '0x33e4191705c386532ba27cBF171Db86919200B94',
+    nativeSymbol: 'ETH',
+    oneInchSymbol: 'USDT',
+    decimals: 18,
+  },
 };
 
 // the tokens were scraped from coingecko using a custom scraper, bitagent-scripts/whitelist
@@ -239,6 +248,8 @@ export const TOKENS: Record<SdkSupportedChainIds, Record<`0x${string}`, BaseToke
   [ham.id]: HAM_TOKENS,
   // X Layer testnet — no curated whitelist yet; empty so consumers don't crash.
   1952: {} as Record<`0x${string}`, BaseToken>,
+  // Robinhood Chain testnet — no curated whitelist yet.
+  46630: {} as Record<`0x${string}`, BaseToken>,
 };
 
 export type TokenChain = keyof typeof TOKENS;

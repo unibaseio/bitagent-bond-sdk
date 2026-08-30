@@ -262,8 +262,24 @@ export function chainStringToId(name: LowerCaseChainNames) {
   return found.id;
 }
 
+// Robinhood Chain testnet — not shipped by viem/chains, so defined here for
+// getChain(). Official endpoints per docs.robinhood.com/chain/connecting.
+export const robinhoodTestnetChain: chains.Chain = {
+  id: 46630,
+  name: 'Robinhood Chain Testnet',
+  nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+  rpcUrls: { default: { http: ['https://rpc.testnet.chain.robinhood.com'] } },
+  blockExplorers: {
+    default: { name: 'Robinhood Explorer', url: 'https://explorer.testnet.chain.robinhood.com' },
+  },
+  testnet: true,
+};
+
 export function getChain(chainId: SdkSupportedChainIds): chains.Chain {
-  let chain = Object.values(chains).find((c) => c.id === chainId) ?? CHAINS.find((c) => c.id === chainId)?.chain;
+  let chain =
+    Object.values(chains).find((c) => c.id === chainId) ??
+    CHAINS.find((c) => c.id === chainId)?.chain ??
+    (chainId === robinhoodTestnetChain.id ? robinhoodTestnetChain : undefined);
 
   if (!chain) {
     throw new ChainNotSupportedError(chainId);
