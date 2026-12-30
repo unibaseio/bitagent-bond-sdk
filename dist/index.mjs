@@ -9921,6 +9921,15 @@ class Client {
   }
 }
 
+const GAS_MARGIN_PERCENT = 130n;
+async function estimateGasWithMargin(client, args) {
+  try {
+    const gas = await client.estimateContractGas(args);
+    return gas * GAS_MARGIN_PERCENT / 100n;
+  } catch {
+    return void 0;
+  }
+}
 class GenericContractLogic {
   abi;
   contractType;
@@ -9992,12 +10001,15 @@ class GenericContractLogic {
           transport: fallback(chainRPCFallbacks(this.chain), DEFAULT_RANK_OPTIONS)
         }).extend(publicActions);
         const { request } = await client.simulateContract(simulationArgs);
+        const gas = await estimateGasWithMargin(client, simulationArgs);
         onSignatureRequest?.();
-        tx = await client.writeContract(request);
+        tx = await client.writeContract({ ...request, gas });
       } else {
-        const { request } = await this.clientHelper._getPublicClient(this.chainId).simulateContract(simulationArgs);
+        const publicClient = this.clientHelper._getPublicClient(this.chainId);
+        const { request } = await publicClient.simulateContract(simulationArgs);
+        const gas = await estimateGasWithMargin(publicClient, simulationArgs);
         onSignatureRequest?.();
-        tx = await walletClient.writeContract(request);
+        tx = await walletClient.writeContract({ ...request, gas });
       }
       onSigned?.(tx);
       const receipt = await this.clientHelper._getPublicClient(this.chainId).waitForTransactionReceipt({
