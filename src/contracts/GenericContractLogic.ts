@@ -2,6 +2,8 @@ import {
   Chain,
   ContractFunctionArgs,
   ContractFunctionName,
+  EstimateContractGasParameters,
+  PublicClient,
   ReadContractParameters,
   ReadContractReturnType,
   SimulateContractParameters,
@@ -25,6 +27,23 @@ import {
 import { Client } from '../helpers/ClientHelper';
 import { SupportedAbiType } from '../types/abi.types';
 import { GenericWriteParams, TokenContractReadWriteArgs } from '../types/transactions.types';
+
+// A mint that completes the curve also graduates the token, and the gas that
+// takes can grow between the estimate and inclusion. Unused gas is refunded.
+const GAS_MARGIN_PERCENT = 130n;
+
+async function estimateGasWithMargin(
+  client: Pick<PublicClient, 'estimateContractGas'>,
+  args: unknown,
+): Promise<bigint | undefined> {
+  try {
+    const gas = await client.estimateContractGas(args as EstimateContractGasParameters);
+    return (gas * GAS_MARGIN_PERCENT) / 100n;
+  } catch {
+    // The simulation already passed, so leave the limit to the wallet.
+    return undefined;
+  }
+}
 
 type GenericLogicConstructorParams<
   A extends SupportedAbiType = SupportedAbiType,
@@ -137,14 +156,19 @@ export class GenericContractLogic<
           transport: fallback(chainRPCFallbacks(this.chain), DEFAULT_RANK_OPTIONS),
         }).extend(publicActions);
         const { request } = (await client.simulateContract(simulationArgs)) as SimulateContractReturnType<A, T, R>;
+        const gas = await estimateGasWithMargin(client, simulationArgs);
         onSignatureRequest?.();
-        tx = await client.writeContract(request as WriteContractParameters<A, T, R>);
+        tx = await client.writeContract({ ...request, gas } as WriteContractParameters<A, T, R>);
       } else {
-        const { request } = (await this.clientHelper
-          ._getPublicClient(this.chainId)
-          .simulateContract(simulationArgs)) as SimulateContractReturnType<A, T, R>;
+        const publicClient = this.clientHelper._getPublicClient(this.chainId);
+        const { request } = (await publicClient.simulateContract(simulationArgs)) as SimulateContractReturnType<
+          A,
+          T,
+          R
+        >;
+        const gas = await estimateGasWithMargin(publicClient, simulationArgs);
         onSignatureRequest?.();
-        tx = await walletClient.writeContract(request as WriteContractParameters<A, T, R>);
+        tx = await walletClient.writeContract({ ...request, gas } as WriteContractParameters<A, T, R>);
       }
 
       onSigned?.(tx);
